@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { getProducts } from '@/lib/supabase/products'
 import { getCategories } from '@/lib/supabase/categories'
 import { toSlug } from '@/lib/categorySlug'
+import { getGuide } from '@/lib/categoryGuides'
 import CategoryProductGrid from '@/components/catalog/CategoryProductGrid'
 import WhatsAppLeadLink from '@/components/WhatsAppLeadLink'
 
@@ -114,6 +115,7 @@ export default async function CategoryPage({ params }: Props) {
   )
 
   const seo = CATEGORY_SEO[categoryName]
+  const guide = getGuide(categoryName)
 
   const breadcrumbSchema = {
     '@context': 'https://schema.org',
@@ -226,6 +228,36 @@ export default async function CategoryPage({ params }: Props) {
         ) : (
           <div style={{ marginBottom: '48px' }}>
             <CategoryProductGrid products={products} hideCategory={true} />
+          </div>
+        )}
+
+        {/* Buying guide content (SEO) */}
+        {guide && (
+          <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '24px', marginBottom: '32px' }}>
+            <h2 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.6rem', color: '#1a1a1a', margin: '0 0 14px', letterSpacing: '1px' }}>
+              {categoryName} Buying Guide for Retailers
+            </h2>
+            <h3 style={{ fontSize: '14px', color: '#B91C1C', margin: '0 0 8px', fontWeight: 700 }}>Who buys {categoryName} wholesale</h3>
+            <ul style={{ margin: '0 0 14px', paddingLeft: '20px', color: '#4b5563', fontSize: '14px', lineHeight: 1.7 }}>
+              {guide.buyerTypes.map(t => <li key={t} style={{ marginBottom: '4px' }}>{t}</li>)}
+            </ul>
+            <h3 style={{ fontSize: '14px', color: '#B91C1C', margin: '0 0 8px', fontWeight: 700 }}>What to check before ordering</h3>
+            <ul style={{ margin: '0 0 14px', paddingLeft: '20px', color: '#4b5563', fontSize: '14px', lineHeight: 1.7 }}>
+              {guide.beforeOrdering.map(t => <li key={t} style={{ marginBottom: '4px' }}>{t}</li>)}
+            </ul>
+            {guide.seasonal && (
+              <p style={{ color: '#4b5563', fontSize: '14px', lineHeight: 1.7, margin: '0 0 8px' }}>
+                <strong style={{ color: '#1a1a1a' }}>Seasonal demand:</strong> {guide.seasonal}
+              </p>
+            )}
+            {guide.cities && (
+              <p style={{ color: '#4b5563', fontSize: '14px', lineHeight: 1.7, margin: 0 }}>
+                <strong style={{ color: '#1a1a1a' }}>Supply network:</strong> {guide.cities}
+              </p>
+            )}
+            <p style={{ color: '#6b7280', fontSize: '13px', margin: '14px 0 0' }}>
+              More wholesale buying guides: <Link href="/guides" style={{ color: '#B91C1C', fontWeight: 600 }}>Vasu Traders Guides</Link>
+            </p>
           </div>
         )}
 

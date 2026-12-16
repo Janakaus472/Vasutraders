@@ -236,6 +236,7 @@ export default async function RootLayout({
                     {[
                       { href: '/', label: 'Home' },
                       { href: '/catalog', label: 'Product Catalog' },
+                      { href: '/guides', label: 'Buying Guides' },
                       { href: '/about', label: 'About Us' },
                       { href: '/contact', label: 'Contact Us' },
                     ].map(link => (
