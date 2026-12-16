@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Geist } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/context/CartContext";
@@ -205,6 +206,10 @@ export default async function RootLayout({
         />
       </head>
       <body className={`${geist.className} min-h-screen`}>
+        <Script src="https://www.googletagmanager.com/gtag/js?id=G-LL9LWF4HMY" strategy="afterInteractive" />
+        <Script id="ga4" strategy="afterInteractive">
+          {`window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}gtag('js', new Date());gtag('config', 'G-LL9LWF4HMY');`}
+        </Script>
         <LanguageProvider>
           <CartProvider>
             <WholesaleBanner />
