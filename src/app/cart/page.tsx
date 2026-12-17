@@ -73,6 +73,16 @@ export default function CartPage() {
   const [payState, setPayState] = useState<'hidden' | 'idle' | 'opening' | 'paid' | 'error'>('hidden')
   const [payError, setPayError] = useState('')
   const [payId, setPayId] = useState('')
+  const [upiConfig, setUpiConfig] = useState<{ upi_id: string; upi_name: string; advance_percent: number } | null>(null)
+  const [upiPay, setUpiPay] = useState<{ amount: number; total: number } | null>(null)
+  const [upiClaimed, setUpiClaimed] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/payments/upi')
+      .then(r => r.json())
+      .then(d => { if (d.upi_id) setUpiConfig(d) })
+      .catch(() => {})
+  }, [])
 
   const cartProducts = items
     .map((item) => {
@@ -194,6 +204,19 @@ export default function CartPage() {
       // Save customer details for next order
       try { localStorage.setItem('vt_customer', JSON.stringify(details)) } catch {}
       setHasSavedDetails(true)
+
+      // Compute UPI advance amount BEFORE the cart is cleared
+      if (upiConfig?.upi_id) {
+        const totalRupees = cartProducts.reduce((sum, { quantity, product, variant }) => {
+          const unitPrice = variant ? (variant.price ?? product.pricePerUnit) : product.pricePerUnit
+          return sum + (unitPrice > 0 ? unitPrice * quantity : 0)
+        }, 0)
+        const pct = upiConfig.advance_percent || 25
+        if (totalRupees > 0) {
+          setUpiPay({ amount: Math.max(1, Math.ceil((totalRupees * pct) / 100)), total: Math.round(totalRupees) })
+          setUpiClaimed(false)
+        }
+      }
 
       clearCart()
       setStep('success')
@@ -421,6 +444,53 @@ export default function CartPage() {
                 </p>
                 <p style={{ color: '#166534', fontSize: '13px', margin: 0 }}>
                   {lang === 'hi' ? 'भुगतान ID' : 'Payment ID'}: {payId}
+                </p>
+              </div>
+            )}
+            {upiConfig?.upi_id && upiPay && !upiClaimed && (
+              <div style={{ background: '#F0F9FF', border: '2px solid #BAE6FD', borderRadius: '14px', padding: '18px' }}>
+                <p style={{ fontWeight: 800, fontSize: '15px', color: '#0B2748', margin: '0 0 12px', textAlign: 'center' }}>
+                  💳 Pay {upiConfig.advance_percent}% advance — ₹{upiPay.amount} via UPI
+                </p>
+                <a
+                  href={`upi://pay?pa=${encodeURIComponent(upiConfig.upi_id)}&pn=${encodeURIComponent(upiConfig.upi_name)}&am=${upiPay.amount}&cu=INR&tn=${encodeURIComponent(orderNumber)}`}
+                  style={{
+                    display: 'block', background: 'linear-gradient(135deg, #5C2D0F, #8B4513)', color: '#fff',
+                    fontWeight: 800, padding: '16px 24px', borderRadius: '12px',
+                    fontSize: '16px', textDecoration: 'none', textAlign: 'center',
+                  }}
+                >
+                  📲 Pay ₹{upiPay.amount} via UPI app
+                </a>
+                <p style={{ fontSize: '12px', color: '#8194a9', textAlign: 'center', margin: '10px 0', lineHeight: 1.5 }}>
+                  Opens GPay / PhonePe / Paytm (on your phone).<br />
+                  UPI ID: <strong>{upiConfig.upi_id}</strong> ({upiConfig.upi_name})
+                </p>
+                <button
+                  onClick={() => setUpiClaimed(true)}
+                  style={{
+                    width: '100%', background: '#fff', color: '#0B2748', border: '2px solid #0B2748',
+                    fontWeight: 700, padding: '12px', borderRadius: '10px', fontSize: '14px', cursor: 'pointer',
+                  }}
+                >
+                  ✅ {lang === 'hi' ? 'मैंने भुगतान कर दिया' : 'I have paid — confirm'}
+                </button>
+              </div>
+            )}
+            {upiClaimed && upiPay && (
+              <div style={{ background: '#DCFCE7', border: '2px solid #86EFAC', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
+                <p style={{ color: '#166534', fontWeight: 800, fontSize: '15px', margin: '0 0 8px' }}>
+                  ✅ {lang === 'hi' ? 'UPI भुगतान के रूप में चिह्नित' : 'Marked as paid via UPI — ₹' + upiPay.amount}
+                </p>
+                <a
+                  href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || ''}?text=${encodeURIComponent(`💰 I have paid ₹${upiPay.amount} advance (UPI) for order ${orderNumber}. Please confirm.`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  style={{ display: 'inline-block', background: 'linear-gradient(135deg, #25D366, #128C7E)', color: '#fff', fontWeight: 700, padding: '10px 20px', borderRadius: '10px', fontSize: '13px', textDecoration: 'none' }}
+                >
+                  💬 Send payment confirmation on WhatsApp
+                </a>
+                <p style={{ color: '#8194a9', fontSize: '11.5px', margin: '8px 0 0' }}>
+                  {lang === 'hi' ? 'भुगतान की पुष्टि PhonePe से होगी।' : 'Payment receipt is confirmed by Vasu Traders on PhonePe.'}
                 </p>
               </div>
             )}

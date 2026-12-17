@@ -181,6 +181,44 @@ export default function StoreInfoPage() {
           </div>
         </Section>
 
+        {/* ── UPI Payment Settings ── */}
+        <Section title="UPI Payment Settings" icon="💳">
+          <p style={{ fontSize: '13px', color: '#9ca3af', margin: '0 0 14px' }}>
+            Customers can pay an advance on their order via UPI. Fill your UPI ID (from PhonePe Business / GPay / bank) — leave blank to hide the payment option.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+            <Field label="UPI ID (VPA)" hint="e.g. 9425073114@ybl or shop@okhdfcbank">
+              <input
+                type="text"
+                value={info.payment_upi_id}
+                onChange={e => set('payment_upi_id', e.target.value.trim())}
+                placeholder="yourname@ybl"
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-orange-400"
+              />
+            </Field>
+            <Field label="Payee Name" hint="Shown in the customer's UPI app">
+              <input
+                type="text"
+                value={info.payment_upi_name}
+                onChange={e => set('payment_upi_name', e.target.value)}
+                placeholder="Vasu Traders"
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-orange-400"
+              />
+            </Field>
+            <Field label="Advance Percent" hint="% of order total collected online">
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={info.advance_percent}
+                onChange={e => set('advance_percent', e.target.value)}
+                placeholder="25"
+                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-orange-400"
+              />
+            </Field>
+          </div>
+        </Section>
+
         {/* ── Contact Info ── */}
         <Section icon="📞" title="Contact Information">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

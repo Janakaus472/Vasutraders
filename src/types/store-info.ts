@@ -19,6 +19,9 @@ export interface StoreInfo {
   hours_hi: string
   gst_number: string
   established_year: string
+  payment_upi_id: string
+  payment_upi_name: string
+  advance_percent: string
   team: TeamMember[]
 }
 
@@ -36,5 +39,8 @@ export const DEFAULT_STORE_INFO: StoreInfo = {
   hours_hi: 'सोम – शनि: सुबह 10 बजे – शाम 7 बजे',
   gst_number: '',
   established_year: '2004',
+  payment_upi_id: '',
+  payment_upi_name: 'Vasu Traders',
+  advance_percent: '25',
   team: [],
 }
