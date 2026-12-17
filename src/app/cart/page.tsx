@@ -19,6 +19,9 @@ interface CustomerDetails {
   email: string
 }
 
+// Flat delivery charge applied to every order (₹150)
+const DELIVERY_FEE = Number(process.env.NEXT_PUBLIC_DELIVERY_FEE || 150)
+
 const FIELD_STYLE: React.CSSProperties = {
   width: '100%',
   padding: '14px 16px',
@@ -139,6 +142,7 @@ export default function CartPage() {
         .join('\n')
       const priceTotal = (order.items as { price?: number; quantity: number }[])
         .reduce((s: number, i) => s + (i.price || 0) * i.quantity, 0)
+      const grandTotal = priceTotal > 0 ? priceTotal + DELIVERY_FEE : 0
       const waMessage = [
         `🛒 *New Order — ${order.order_number}*`,
         '',
@@ -150,7 +154,7 @@ export default function CartPage() {
         '',
         `*Items:*`,
         orderItems,
-        priceTotal > 0 ? `\n💰 *Total: ₹${priceTotal.toFixed(0)}*` : '',
+        priceTotal > 0 ? `\n🛒 Items: ₹${priceTotal.toFixed(0)}\n🚚 Delivery: ₹${DELIVERY_FEE}\n💰 *Total: ₹${grandTotal.toFixed(0)}*` : '',
         '',
         `Please confirm this order. Thank you!`,
       ].filter(Boolean).join('\n')
@@ -207,12 +211,13 @@ export default function CartPage() {
 
       // Compute UPI advance amount BEFORE the cart is cleared
       if (upiConfig?.upi_id) {
-        const totalRupees = cartProducts.reduce((sum, { quantity, product, variant }) => {
+        const itemsRupees = cartProducts.reduce((sum, { quantity, product, variant }) => {
           const unitPrice = variant ? (variant.price ?? product.pricePerUnit) : product.pricePerUnit
           return sum + (unitPrice > 0 ? unitPrice * quantity : 0)
         }, 0)
         const pct = upiConfig.advance_percent || 25
-        if (totalRupees > 0) {
+        if (itemsRupees > 0) {
+          const totalRupees = itemsRupees + DELIVERY_FEE
           setUpiPay({ amount: Math.max(1, Math.ceil((totalRupees * pct) / 100)), total: Math.round(totalRupees) })
           setUpiClaimed(false)
         }
@@ -425,8 +430,12 @@ export default function CartPage() {
                 {payInfo && (
                   <p style={{ color: '#8B4513', fontSize: '12.5px', margin: '-4px 0 0', textAlign: 'center', lineHeight: 1.5 }}>
                     {lang === 'hi'
-                      ? `कुल ऑर्डर ₹${payInfo.total_rupees} — अब ₹${payInfo.advance_rupees} एडवांस दें, बाकी डिलीवरी पर (UPI / कार्ड / नेटबैंकिंग)`
-                      : `Order total ₹${payInfo.total_rupees} — pay ₹${payInfo.advance_rupees} now, rest on delivery (UPI / card / netbanking)`}
+                      ? (payInfo.advance_rupees >= payInfo.total_rupees
+                          ? `कुल ऑर्डर ₹${payInfo.total_rupees} (डिलीवरी ₹150 सहित) — पूरा भुगतान अब करें (UPI / कार्ड / नेटबैंकिंग)`
+                          : `कुल ऑर्डर ₹${payInfo.total_rupees} — अब ₹${payInfo.advance_rupees} एडवांस दें, बाकी डिलीवरी पर`)
+                      : (payInfo.advance_rupees >= payInfo.total_rupees
+                          ? `Order total ₹${payInfo.total_rupees} (incl. ₹150 delivery) — full payment now (UPI / card / netbanking)`
+                          : `Order total ₹${payInfo.total_rupees} — pay ₹${payInfo.advance_rupees} now, rest on delivery`)}
                   </p>
                 )}
                 {payError && (
@@ -739,9 +748,25 @@ export default function CartPage() {
 
                 {/* Total */}
                 {hasPrice && (
-                  <div style={{ borderTop: '2px solid #C2410C', marginTop: '8px', paddingTop: '12px', paddingBottom: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>TOTAL</span>
-                    <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.6rem', color: '#15803d' }}>₹{total.toFixed(0)}</span>
+                  <div style={{ borderTop: '2px solid #C2410C', marginTop: '8px', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>ITEMS TOTAL</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.3rem', color: '#15803d' }}>₹{total.toFixed(0)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>DELIVERY</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.3rem', color: '#15803d' }}>₹{DELIVERY_FEE}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #C2410C', paddingTop: '8px' }}>
+                      <span style={{ fontWeight: 800, fontSize: '14px', color: '#5C2D0F' }}>TOTAL</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.6rem', color: '#15803d' }}>₹{(total + DELIVERY_FEE).toFixed(0)}</span>
+                    </div>
+                  </div>
+                )}
+                {!hasPrice && (
+                  <div style={{ borderTop: '2px solid #C2410C', marginTop: '8px', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>DELIVERY</span>
+                    <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.3rem', color: '#15803d' }}>₹{DELIVERY_FEE}</span>
                   </div>
                 )}
 
@@ -854,9 +879,25 @@ export default function CartPage() {
                   </div>
                 ))}
                 {hasPrice && (
-                  <div style={{ borderTop: '2px solid #C2410C', marginTop: '8px', paddingTop: '12px', paddingBottom: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>TOTAL</span>
-                    <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.6rem', color: '#15803d' }}>₹{total.toFixed(0)}</span>
+                  <div style={{ borderTop: '2px solid #C2410C', marginTop: '8px', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>ITEMS TOTAL</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.3rem', color: '#15803d' }}>₹{total.toFixed(0)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>DELIVERY</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.3rem', color: '#15803d' }}>₹{DELIVERY_FEE}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #C2410C', paddingTop: '8px' }}>
+                      <span style={{ fontWeight: 800, fontSize: '14px', color: '#5C2D0F' }}>TOTAL</span>
+                      <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.6rem', color: '#15803d' }}>₹{(total + DELIVERY_FEE).toFixed(0)}</span>
+                    </div>
+                  </div>
+                )}
+                {!hasPrice && (
+                  <div style={{ borderTop: '2px solid #C2410C', marginTop: '8px', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontWeight: 800, fontSize: '13px', color: '#5C2D0F' }}>DELIVERY</span>
+                    <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.3rem', color: '#15803d' }}>₹{DELIVERY_FEE}</span>
                   </div>
                 )}
                 <div style={{ paddingTop: hasPrice ? '4px' : '16px', paddingBottom: '16px' }}>

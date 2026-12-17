@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     // Recompute the total from the DATABASE prices — never trust client-sent amounts.
     const products = await getProducts(true)
     const items = (order.items || []) as OrderItemRecord[]
-    let total = 0
+    let itemsTotal = 0
     for (const item of items) {
       const product = products.find(p => p.id === item.product_id)
       if (!product) continue
@@ -54,8 +54,12 @@ export async function POST(req: NextRequest) {
         const variant = product.bulkVariants.find(v => v.id === item.variant_id)
         if (variant?.price != null && variant.price > 0) unitPrice = variant.price
       }
-      total += unitPrice * item.quantity
+      itemsTotal += unitPrice * item.quantity
     }
+
+    // Flat delivery charge — mirrors the client's DELIVERY_FEE
+    const deliveryFee = Number(process.env.DELIVERY_FEE || 150)
+    const total = itemsTotal > 0 ? itemsTotal + deliveryFee : 0
 
     if (total <= 0) {
       return NextResponse.json(
