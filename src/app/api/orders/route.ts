@@ -16,8 +16,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json()
     const payload = {
       order_number: generateOrderNumber(),
-      shop_name: body.shop_name,
-      contact_name: body.contact_name,
+      shop_name: body.shop_name || '',
+      contact_name: body.contact_name || '',
       phone: body.phone,
       locality: body.locality,
       items: body.items,
