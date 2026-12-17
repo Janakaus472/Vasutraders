@@ -61,6 +61,18 @@ export default function CartPage() {
   const [waLink, setWaLink] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [payInfo, setPayInfo] = useState<{
+    key_id: string
+    razorpay_order_id: string
+    order_db_id: string
+    amount: number
+    advance_rupees: number
+    total_rupees: number
+    advance_percent: number
+  } | null>(null)
+  const [payState, setPayState] = useState<'hidden' | 'idle' | 'opening' | 'paid' | 'error'>('hidden')
+  const [payError, setPayError] = useState('')
+  const [payId, setPayId] = useState('')
 
   const cartProducts = items
     .map((item) => {
@@ -95,6 +107,9 @@ export default function CartPage() {
             name: getDisplayName(product, variant),
             quantity,
             unit: variant ? 'Pack' : product.unit,
+            product_id: product.id,
+            variant_id: variant?.id,
+            price: variant ? (variant.price ?? product.pricePerUnit) : product.pricePerUnit,
           })),
         }),
       })
@@ -130,6 +145,22 @@ export default function CartPage() {
         `Please confirm this order. Thank you!`,
       ].filter(Boolean).join('\n')
       setWaLink(`https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`)
+
+      // Check whether online advance payment is available for this order
+      try {
+        const pr = await fetch('/api/payments/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_number: order.order_number }),
+        })
+        if (pr.ok) {
+          const pd = await pr.json()
+          if (pd.enabled) {
+            setPayInfo(pd)
+            setPayState('idle')
+          }
+        }
+      } catch {}
 
       // Send email to owner (fire and forget)
       fetch('/api/orders/notify', {
@@ -170,6 +201,81 @@ export default function CartPage() {
       setError(lang === 'hi' ? 'कुछ गलत हुआ। दोबारा कोशिश करें।' : 'Something went wrong. Please try again.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const startPayment = async () => {
+    if (!payInfo) return
+    setPayState('opening')
+    setPayError('')
+    try {
+      // Load Razorpay checkout.js on demand
+      await new Promise<void>((resolve, reject) => {
+        if ((window as unknown as { Razorpay?: unknown }).Razorpay) return resolve()
+        const s = document.createElement('script')
+        s.src = 'https://checkout.razorpay.com/v1/checkout.js'
+        s.onload = () => resolve()
+        s.onerror = () => reject(new Error('Failed to load Razorpay'))
+        document.body.appendChild(s)
+      })
+
+      const rzp = new (window as unknown as { Razorpay: new (options: Record<string, unknown>) => { open: () => void } }).Razorpay({
+        key: payInfo.key_id,
+        amount: payInfo.amount,
+        currency: 'INR',
+        name: 'Vasu Traders',
+        description: `Advance payment — order ${orderNumber}`,
+        order_id: payInfo.razorpay_order_id,
+        prefill: {
+          name: details.contactName || details.shopName || '',
+          contact: details.phone,
+        },
+        notes: { order_number: orderNumber },
+        theme: { color: '#FF6B00' },
+        handler: async (response: {
+          razorpay_payment_id: string
+          razorpay_order_id: string
+          razorpay_signature: string
+        }) => {
+          try {
+            const v = await fetch('/api/payments/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                order_db_id: payInfo.order_db_id,
+                ...response,
+              }),
+            })
+            if (v.ok) {
+              setPayId(response.razorpay_payment_id)
+              setPayState('paid')
+            } else {
+              setPayError(
+                lang === 'hi'
+                  ? 'भुगतान हो गया लेकिन पुष्टि बाकी है — हम WhatsApp पर कन्फर्म करेंगे।'
+                  : 'Payment received but verification is pending — we will confirm on WhatsApp.'
+              )
+              setPayState('error')
+            }
+          } catch {
+            setPayError(
+              lang === 'hi'
+                ? 'भुगतान हो गया लेकिन पुष्टि बाकी है — हम WhatsApp पर कन्फर्म करेंगे।'
+                : 'Payment received but verification is pending — we will confirm on WhatsApp.'
+            )
+            setPayState('error')
+          }
+        },
+        modal: {
+          ondismiss: () => setPayState('idle'),
+        },
+      })
+      rzp.open()
+    } catch {
+      setPayError(
+        lang === 'hi' ? 'भुगतान शुरू नहीं हो सका। कृपया फिर से कोशिश करें।' : 'Could not start the payment. Please try again.'
+      )
+      setPayState('idle')
     }
   }
 
@@ -273,6 +379,50 @@ export default function CartPage() {
               }}>
                 💬 {lang === 'hi' ? 'WhatsApp पर भेजें' : 'Send Order on WhatsApp'}
               </a>
+            )}
+            {payState !== 'hidden' && payState !== 'paid' && (
+              <>
+                <button
+                  onClick={startPayment}
+                  disabled={payState === 'opening'}
+                  style={{
+                    background: 'linear-gradient(135deg, #FF6B00, #FF9A3C)', color: '#fff',
+                    fontWeight: 800, padding: '18px 32px', borderRadius: '14px',
+                    fontSize: '17px', border: 'none', cursor: payState === 'opening' ? 'wait' : 'pointer',
+                    boxShadow: '0 8px 24px rgba(255,107,0,0.35)', textAlign: 'center',
+                    opacity: payState === 'opening' ? 0.7 : 1,
+                  }}
+                >
+                  {payState === 'opening'
+                    ? (lang === 'hi' ? 'रज़ोरपे खुल रहा है…' : 'Opening Razorpay…')
+                    : (lang === 'hi'
+                        ? `अ‍ॉनलाइन एडवांस भुगतान करें — ₹${payInfo?.advance_rupees ?? ''} (${payInfo?.advance_percent ?? 25}%)`
+                        : `Pay ${payInfo?.advance_percent ?? 25}% advance online — ₹${payInfo?.advance_rupees ?? ''}`)}
+                </button>
+                {payInfo && (
+                  <p style={{ color: '#8B4513', fontSize: '12.5px', margin: '-4px 0 0', textAlign: 'center', lineHeight: 1.5 }}>
+                    {lang === 'hi'
+                      ? `कुल ऑर्डर ₹${payInfo.total_rupees} — अब ₹${payInfo.advance_rupees} एडवांस दें, बाकी डिलीवरी पर (UPI / कार्ड / नेटबैंकिंग)`
+                      : `Order total ₹${payInfo.total_rupees} — pay ₹${payInfo.advance_rupees} now, rest on delivery (UPI / card / netbanking)`}
+                  </p>
+                )}
+                {payError && (
+                  <p style={{ color: '#B91C1C', fontSize: '13px', fontWeight: 600, margin: '0', textAlign: 'center' }}>{payError}</p>
+                )}
+              </>
+            )}
+            {payState === 'paid' && (
+              <div style={{
+                background: '#DCFCE7', border: '2px solid #86EFAC', borderRadius: '14px',
+                padding: '16px', textAlign: 'center',
+              }}>
+                <p style={{ color: '#166534', fontWeight: 800, fontSize: '16px', margin: '0 0 4px' }}>
+                  ✅ {lang === 'hi' ? 'एडवांस भुगतान प्राप्त हुआ!' : 'Advance payment received!'}
+                </p>
+                <p style={{ color: '#166534', fontSize: '13px', margin: 0 }}>
+                  {lang === 'hi' ? 'भुगतान ID' : 'Payment ID'}: {payId}
+                </p>
+              </div>
             )}
             <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
               <a href={`tel:${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || ''}`} style={{
